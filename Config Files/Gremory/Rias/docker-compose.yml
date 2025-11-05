@@ -1,0 +1,12 @@
+name: mediaserver
+include:
+    - EZARR.yml #Arr stack and download clients
+   # - traefik.yml
+   # - ROMM.yml
+
+networks:
+    internal:
+        name: internal
+        driver: bridge
+
+

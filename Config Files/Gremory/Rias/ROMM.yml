@@ -1,0 +1,60 @@
+version: "3"
+
+volumes:
+  mysql_data:
+  romm_resources:
+  romm_redis_data:
+
+services:
+  romm:
+    image: rommapp/romm:latest
+    container_name: romm
+    restart: unless-stopped
+    environment:
+      - DB_HOST=romm-db
+      - DB_NAME=romm # Should match MARIADB_DATABASE in mariadb
+      - DB_USER=romm-user # Should match MARIADB_USER in mariadb
+      - DB_PASSWD=password # Should match MARIADB_PASSWORD in mariadb
+      - ROMM_AUTH_SECRET_KEY=openssl rand -hex 32 # Generate a key with `openssl rand -hex 32`
+      - IGDB_CLIENT_ID= # Generate an ID and SECRET in IGDB
+      - IGDB_CLIENT_SECRET= # https://api-docs.igdb.com/#account-creation
+      - MOBYGAMES_API_KEY= # https://www.mobygames.com/info/api/
+      - STEAMGRIDDB_API_KEY= # https://github.com/rommapp/romm/wiki/Generate-API-Keys#steamgriddb
+    volumes:
+      - /mnt/ssd/data/games/romm_resources:/romm/resources # Resources fetched from IGDB (covers, screenshots, etc.)
+      - /mnt/ssd/data/games/romm_redis_data:/redis-data # Cached data for background tasks
+      - /mnt/ssd/data/games/roms:/romm/library/roms # Your game library. Check https://github.com/rommapp/romm?tab=readme-ov-file#folder-structure for more details.
+      - /mnt/ssd/data/games/assets:/romm/assets # Uploaded saves, states, etc.
+      - /mnt/ssd/data/games/config:/romm/config # Path where config.yml is stored
+    ports:
+      - 8088:8080
+    depends_on:
+      romm-db:
+        condition: service_healthy
+        restart: true
+    labels:
+        - "traefik.enable=true"
+        - "traefik.http.services.romm.loadbalancer.server.port=8088"
+        - "traefik.http.routers.romm.rule=Host(`romm.seganet.fun`)"
+        - "traefik.http.routers.romm.entrypoints=web"
+        - "traefik.http.routers.romm.tls=true"
+        - "traefik.http.routers.romm.tls.certresolver=https"
+
+  romm-db:
+    image: mariadb:latest
+    container_name: romm-db
+    restart: unless-stopped
+    environment:
+      - MARIADB_ROOT_PASSWORD=FuckThis # Use a unique, secure password
+      - MARIADB_DATABASE=romm
+      - MARIADB_USER=romm-user
+      - MARIADB_PASSWORD=password
+    volumes:
+      - /mnt/ssd/data/games/mariadb/mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      start_period: 30s
+      start_interval: 10s
+      interval: 10s
+      timeout: 5s
+      retries: 5
